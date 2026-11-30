@@ -1,0 +1,12 @@
+# Settings of the `standard` workflow (standard.py): it serves every task, on the project's default model.
+serves:
+  types: [feature, chore, bug]
+  complexities: [trivial, standard, complex]
+stages:
+  implement:
+    prompt: implement
+  checks:
+    prompt: fix_checks
+    max_fixes: 3
+  wait_for_ci:
+    max_fixes: 2

@@ -1,0 +1,99 @@
+"""
+Standard: from a task to a PR, then through review to the merge (`docs/spec/07-reference-workflow.md`).
+
+An optional `approve_plan` gate; implement (the workspace is prepared and set up for it); loop lint and test with fix
+sessions; review against the acceptance criteria, `address` if it asks for changes; `learn`; then `ship`, the
+`ChangeSet` step (`fact.sdk.change_set_step`), which marks the task done, opens the PR (its description filled from
+`.fact/templates/pr_body.md`, else the default template), loops CI with `fix_ci` sessions, merging the base only when
+GitHub says the PR conflicts or is out of date, and once CI is green classifies the change set (by `ship`'s `classify`
+rules): one routed `auto_merge` is merged by fact with `ship`'s `merge_method` while `ship`'s `auto_merge` is on, and
+the run ends `merged` with no notification.
+Otherwise the PRs are labelled `fact:needs-review`, `prs_ready` is sent and each PR follows GitHub's review flow: an
+approval on its head merges it once CI is green there, whatever `auto_merge` says (a push on the way needs a new
+approval); a review requesting changes gets a `review_reply` session whose replies fact posts, and whose `implement`
+runs `rework`, the chain again from implement on the same PR (never classified again), while `reply` changes nothing;
+then the reviewer is asked again. The run ends once every PR is merged or closed: it ends `succeeded`, its change set
+output `merged` if all were merged, else `closed`. Checks out of fixes ask a person at the `needs_human` gate (approve
+tries again, reject ends the run `needs_human`); base sync and CI out of attempts end the run `needs_human`, with no
+gate. An agent that is blocked with a `question` asks it on the task (`fact.sdk.asking`): a person's answer resumes
+it, and one who stops it ends the run `needs_human`, like an agent blocked without a question; one that errors ends it
+`failed`. Every agent step but `learn` is required: one that does not pass ends the run (`fact.sdk.steps`); a `learn`
+that does not pass keeps the earlier PR text. The framework runs the lifecycle around `steps()`: the start and end,
+task reporting, stop, teardown, the run-end notifications and the cost comment (`fact.sdk.lifecycle`).
+"""
+
+from fact.sdk import (
+    Agent,
+    ChangeSet,
+    Checks,
+    ClassifyRules,
+    GateDecision,
+    Review,
+    RunOutcome,
+    RunResult,
+    Stage,
+    StepKind,
+    Workflow,
+    review_context,
+    workflow,
+)
+
+MAX_FIX_ATTEMPTS = 3
+MAX_CI_FIX_ATTEMPTS = 2
+
+
+@workflow("standard")
+class Standard(Workflow):
+    approve_plan = Stage("Approve plan", StepKind.GATE)
+    implement = Agent("Implement")
+    checks = Checks("Lint and test", ["lint", "test"], fix=implement, max_fixes=MAX_FIX_ATTEMPTS)
+    review = Agent("Review", answer=Review, pr_text=False, writes=False)  # reads only: no checkpoint
+    address = Agent("Address review", prompt="address_review", then=checks, pr_text=False)
+    learn = Agent("Learn", required=False)  # one that does not pass leaves the earlier PR text in place
+    ship = ChangeSet(
+        ci_fix=Agent("Fix CI", prompt="fix_ci"),
+        max_ci_fixes=MAX_CI_FIX_ATTEMPTS,
+        on_green="merge",
+        rework=implement,
+        merge_method="squash",
+        auto_merge=True,
+        classify=ClassifyRules(),
+    )
+
+    async def steps(self) -> RunResult | None:
+        if self.input.require_plan_approval and (stopped := await self._approve_plan()) is not None:
+            return stopped
+        review = await self._implemented()
+        await self.learn()
+        await self.ship(review=review)
+        return None
+
+    async def rework(self, context: str) -> Review:
+        """Run the chain again from implement, with the review that asked for changes as its steering."""
+        review = await self._implemented(context)
+        await self.learn()
+        return review
+
+    async def _implemented(self, context: str = "") -> Review:
+        """Implement (with `context`), loop the checks, review and address it; return the review."""
+        await self.implement(context)
+        await self.checks()
+        review = (await self.review()).answer
+        if review is not None and review.needs_changes:  # one round in v0; `address` loops the checks again
+            await self.address(review_context(review))
+        return review or Review()
+
+    async def _approve_plan(self) -> RunResult | None:
+        """Ask a person to approve the task as planned: None if approved, else the run's end, `stopped`."""
+        task = self.input.task
+        details = {
+            "summary": f"Approve the plan for {task.key}: {task.title}",
+            "title": task.title,
+            "path": task.path,
+            "acceptance_criteria": task.acceptance_criteria,
+        }
+        answer = await self.gate(self.approve_plan, details)
+        if answer.decision == GateDecision.APPROVE:
+            return None
+        text = f"plan rejected: {answer.note}" if answer.note else "plan rejected"
+        return RunResult(outcome=RunOutcome.STOPPED, summary=text)
