@@ -1,15 +1,14 @@
 # A throwaway project to try the hosted factory end to end (Kahncode/fact#234).
 name: fact-test-project
-fact: "~0.7"
+fact: "~0.9"
 repositories:
   - full_name: Kahncode/fact-test-project
     role: home
 task_source:
   kind: github
   repo: Kahncode/fact-test-project
-# Labelling an issue `fact:ready` is the approval
-require_plan_approval: false
 workflows:
   default: standard
-# A plain clone on the runner's machine: the hosted control worker cannot build `docker` sandbox images yet
-runner_pool: local
+# One container per run on the runner's machine (Docker Desktop); the runner builds the sandbox (Kahncode/fact#360)
+runner_pool: docker
+default_sandbox: python # .fact/sandboxes/python/Dockerfile
