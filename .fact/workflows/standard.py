@@ -52,7 +52,7 @@ class Standard(Workflow):
         rework=implement,
         merge_method="squash",
         auto_merge=True,
-        classify=ClassifyRules(),
+        classify=ClassifyRules(always_review_paths=["README.md"]),  # a person reviews README changes: the webhook test
     )
 
     async def steps(self) -> RunResult | None:
