@@ -13,7 +13,7 @@ uv run pytest
 ```python
 from greeter import farewell, greet
 
-greet("Ada")     # "Hello, Ada!"
+greet("Ada")  # "Hello, Ada!"
 farewell("Ada")  # "Goodbye, Ada!"
 ```
 
