@@ -8,6 +8,15 @@ uv sync
 uv run pytest
 ```
 
+## Usage
+
+```python
+from greeter import farewell, greet
+
+greet("Ada")     # "Hello, Ada!"
+farewell("Ada")  # "Goodbye, Ada!"
+```
+
 ## Trying fact on it
 
 1. Install the fact GitHub App on this repository.
