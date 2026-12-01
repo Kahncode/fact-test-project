@@ -1,7 +1,7 @@
 """
 Standard: from a task to a PR, then through review to the merge (`docs/spec/07-reference-workflow.md`).
 
-An optional `approve_plan` gate; implement (the workspace is prepared and set up for it); loop lint and test with fix
+Implement (the workspace is prepared and set up for it); loop lint and test with fix
 sessions; review against the acceptance criteria, `address` if it asks for changes; `learn`; then `ship`, the
 `ChangeSet` step (`fact.sdk.change_set_step`), which marks the task done, opens the PR (its description filled from
 `.fact/templates/pr_body.md`, else the default template), loops CI with `fix_ci` sessions, merging the base only when
@@ -27,12 +27,8 @@ from fact.sdk import (
     ChangeSet,
     Checks,
     ClassifyRules,
-    GateDecision,
     Review,
-    RunOutcome,
     RunResult,
-    Stage,
-    StepKind,
     Workflow,
     review_context,
     workflow,
@@ -44,7 +40,6 @@ MAX_CI_FIX_ATTEMPTS = 2
 
 @workflow("standard")
 class Standard(Workflow):
-    approve_plan = Stage("Approve plan", StepKind.GATE)
     implement = Agent("Implement")
     checks = Checks("Lint and test", ["lint", "test"], fix=implement, max_fixes=MAX_FIX_ATTEMPTS)
     review = Agent("Review", answer=Review, pr_text=False, writes=False)  # reads only: no checkpoint
@@ -61,8 +56,6 @@ class Standard(Workflow):
     )
 
     async def steps(self) -> RunResult | None:
-        if self.input.require_plan_approval and (stopped := await self._approve_plan()) is not None:
-            return stopped
         review = await self._implemented()
         await self.learn()
         await self.ship(review=review)
@@ -82,18 +75,3 @@ class Standard(Workflow):
         if review is not None and review.needs_changes:  # one round in v0; `address` loops the checks again
             await self.address(review_context(review))
         return review or Review()
-
-    async def _approve_plan(self) -> RunResult | None:
-        """Ask a person to approve the task as planned: None if approved, else the run's end, `stopped`."""
-        task = self.input.task
-        details = {
-            "summary": f"Approve the plan for {task.key}: {task.title}",
-            "title": task.title,
-            "path": task.path,
-            "acceptance_criteria": task.acceptance_criteria,
-        }
-        answer = await self.gate(self.approve_plan, details)
-        if answer.decision == GateDecision.APPROVE:
-            return None
-        text = f"plan rejected: {answer.note}" if answer.note else "plan rejected"
-        return RunResult(outcome=RunOutcome.STOPPED, summary=text)
