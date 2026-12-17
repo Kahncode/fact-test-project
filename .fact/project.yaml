@@ -1,14 +1,18 @@
 # A throwaway project to try the hosted factory end to end (Kahncode/fact#234).
 name: fact-test-project
-fact: "~0.9"
+fact: "~0.27"
+# fact's own workflows, hooks and prompts
+extends: stock
 repositories:
   - full_name: Kahncode/fact-test-project
     role: home
 task_source:
-  kind: github
+  type: github
   repo: Kahncode/fact-test-project
-workflows:
-  default: standard
+classify:
+  always_review_paths: [README.md] # a person reviews README changes: the webhook test
 # One container per run on the runner's machine (Docker Desktop); the runner builds the sandbox (Kahncode/fact#360)
+pools:
+  - name: docker
 runner_pool: docker
 default_sandbox: python # .fact/sandboxes/python/Dockerfile
