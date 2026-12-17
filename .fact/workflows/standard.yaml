@@ -1,8 +1,0 @@
-# Settings of the `standard` workflow (standard.py). Every task takes it (.fact/hooks/route.py).
-# `ship`'s CI fixes are set in the code (`max_ci_fixes`).
-stages:
-  implement:
-    prompt: implement
-  checks:
-    prompt: fix_checks
-    max_fixes: 3
