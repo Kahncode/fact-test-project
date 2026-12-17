@@ -41,7 +41,7 @@ MAX_CI_FIX_ATTEMPTS = 2
 @workflow("standard")
 class Standard(Workflow):
     implement = Agent("Implement")
-    checks = Checks("Lint and test", ["lint", "test"], fix=implement, max_fixes=MAX_FIX_ATTEMPTS)
+    checks = Checks(fix=implement, max_fixes=MAX_FIX_ATTEMPTS)  # repo.yaml's checks: lint and test
     review = Agent("Review", answer=Review, pr_text=False, writes=False)  # reads only: no checkpoint
     address = Agent("Address review", prompt="address_review", then=checks, pr_text=False)
     learn = Agent("Learn", required=False)  # one that does not pass leaves the earlier PR text in place
